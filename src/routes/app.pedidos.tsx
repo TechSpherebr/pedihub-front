@@ -25,6 +25,7 @@ import {
   getOrder,
   getOrders,
   updateOrderStatus,
+  respondOrderCancellation,
   type OrderDetail,
   type OrderListItem,
   type OrderStatus,
@@ -156,6 +157,27 @@ function OrdersPage() {
       toast.success(`Pedido #${updated.number} avancou para ${statusLabels[updated.status]}.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Nao foi possivel avancar o status.");
+    }
+  };
+
+  const onRespondCancellation = async (accept: boolean) => {
+    if (!selected) return;
+    try {
+      // Ao recusar, envia o código explícito derivado do status do pedido: se já saiu para
+      // entrega, OUT_FOR_DELIVERY; caso contrário, DISH_ALREADY_DONE.
+      const denyCode = accept
+        ? undefined
+        : selected.status === "saiu_entrega"
+          ? "OUT_FOR_DELIVERY"
+          : "DISH_ALREADY_DONE";
+      await respondOrderCancellation(selected.id, accept, undefined, denyCode);
+      // Limpa a solicitação pendente localmente; o cancelamento efetivo (se aceito) chega
+      // depois via evento CANCELLED da 99Food e reflete no status na próxima carga.
+      const updated: OrderDetail = { ...selected, cancellationRequested: false };
+      setSelected(updated);
+      toast.success(accept ? "Cancelamento aceito." : "Cancelamento recusado.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Nao foi possivel enviar a decisao.");
     }
   };
 
@@ -337,11 +359,40 @@ function OrdersPage() {
                 </SheetDescription>
               </SheetHeader>
               <div className="mt-6 space-y-5">
+                {selected.cancellationRequested ? (
+                  <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 space-y-3">
+                    <p className="text-sm font-bold text-destructive">
+                      Solicitação de cancelamento da 99Food
+                    </p>
+                    {selected.cancellationRequestReason ? (
+                      <p className="text-sm text-muted-foreground">
+                        Motivo: {selected.cancellationRequestReason}
+                      </p>
+                    ) : null}
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="destructive" onClick={() => onRespondCancellation(true)}>
+                        Aceitar cancelamento
+                      </Button>
+                      <Button variant="outline" onClick={() => onRespondCancellation(false)}>
+                        Recusar
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="rounded-xl bg-muted/50 p-4">
                   <p className="text-xs text-muted-foreground">Cliente</p>
                   <p className="font-semibold">{selected.customerName}</p>
                   {selected.address ? (
                     <p className="mt-1 text-sm text-muted-foreground">{selected.address}</p>
+                  ) : null}
+                  {selected.handoverCode ? (
+                    <div className="mt-3 flex items-center gap-2 rounded-lg border border-[#FF6B35]/30 bg-[#FF6B35]/5 px-3 py-2">
+                      <span className="text-xs font-bold uppercase tracking-wide text-[#FF6B35]">
+                        Código de retirada
+                      </span>
+                      <span className="font-mono text-base font-bold">{selected.handoverCode}</span>
+                    </div>
                   ) : null}
                 </div>
 

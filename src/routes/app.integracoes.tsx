@@ -28,7 +28,13 @@ import {
   Info,
 } from "lucide-react";
 import { toast } from "sonner";
-import { getSettings, updateSettings } from "@/lib/api";
+import {
+  getSettings,
+  updateSettings,
+  getFood99Status,
+  connectFood99,
+  disconnectFood99,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/app/integracoes")({
@@ -44,6 +50,8 @@ function IntegrationsPage() {
   const [saving, setSaving] = useState(false);
   const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [food99Connected, setFood99Connected] = useState(false);
+  const [food99Busy, setFood99Busy] = useState(false);
 
   useEffect(() => {
     getSettings()
@@ -54,7 +62,32 @@ function IntegrationsPage() {
       })
       .catch(() => toast.error("Erro ao carregar configurações."))
       .finally(() => setLoading(false));
+
+    getFood99Status()
+      .then((s) => setFood99Connected(s.connected))
+      .catch(() => {
+        /* integração opcional — silencioso se indisponível */
+      });
   }, []);
+
+  const handleToggleFood99 = async () => {
+    setFood99Busy(true);
+    try {
+      if (food99Connected) {
+        await disconnectFood99();
+        setFood99Connected(false);
+        toast.success("99Food desconectado.");
+      } else {
+        await connectFood99();
+        setFood99Connected(true);
+        toast.success("99Food conectado! Os pedidos chegarão automaticamente no painel.");
+      }
+    } catch {
+      toast.error("Não foi possível atualizar a conexão com a 99Food.");
+    } finally {
+      setFood99Busy(false);
+    }
+  };
 
   const storeUrl = slug ? `${window.location.origin}/${slug}` : "";
   const whatsappConnected = !!savedWhatsappNumber;
@@ -367,23 +400,51 @@ function IntegrationsPage() {
         }
         iconBg="bg-[#FF6B35]/10"
         name="99Food"
-        description="Integração direta com a plataforma 99Food para receber pedidos automaticamente no painel PediHub."
-        status="em_breve"
+        description="Integração direta com a plataforma 99Food (via OpenDelivery) para receber pedidos automaticamente no painel PediHub."
+        status={food99Connected ? "ativo" : "disponivel"}
         badge={
-          <StatusBadge color="warning">
-            <Clock className="h-3 w-3" /> Em breve
-          </StatusBadge>
+          food99Connected ? (
+            <StatusBadge color="success">
+              <Check className="h-3 w-3" /> Conectado
+            </StatusBadge>
+          ) : (
+            <StatusBadge color="neutral">Não conectado</StatusBadge>
+          )
         }
       >
-        <div className="rounded-xl border border-warning/20 bg-warning/5 p-4 flex items-start gap-3">
-          <Info className="h-5 w-5 text-warning mt-0.5 shrink-0" />
-          <div>
-            <p className="text-sm font-semibold">Integração nativa com 99Food em desenvolvimento</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Estamos trabalhando para integrar diretamente com a API do 99Food. Em breve você poderá receber e gerenciar pedidos do 99Food direto no PediHub.
-            </p>
+        {food99Connected ? (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-success/20 bg-success/5 p-4 flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-success" />
+              <p className="font-semibold text-success">
+                Recebendo pedidos da 99Food automaticamente no painel.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-destructive"
+              onClick={handleToggleFood99}
+              disabled={food99Busy}
+            >
+              {food99Busy ? "Aguarde..." : "Desconectar"}
+            </Button>
           </div>
-        </div>
+        ) : (
+          <div className="space-y-4">
+            <HowItWorks
+              steps={[
+                "Conecte a integração 99Food abaixo",
+                "Os pedidos da 99Food chegam automaticamente no painel de Pedidos",
+                "Aceite, prepare e acompanhe os pedidos como qualquer outro canal",
+              ]}
+            />
+            <Button size="sm" onClick={handleToggleFood99} disabled={food99Busy}>
+              <span className="font-black text-[#FF6B35]">99</span>
+              {food99Busy ? "Conectando..." : "Conectar 99Food"}
+            </Button>
+          </div>
+        )}
       </IntegrationCard>
 
       {/* Modal WhatsApp */}

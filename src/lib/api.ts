@@ -116,6 +116,9 @@ export interface OrderDetail extends OrderListItem {
   items: OrderItem[];
   couponCode?: string;
   couponDiscount: number;
+  handoverCode?: string | null;
+  cancellationRequested?: boolean;
+  cancellationRequestReason?: string | null;
 }
 
 export interface DashboardSummary {
@@ -476,6 +479,38 @@ export function uploadMedia(file: File) {
   return apiRequest<{ url: string }>("/api/media/upload", {
     method: "POST",
     body: formData,
+  });
+}
+
+// 99Food (OpenDelivery)
+
+export interface Food99Status {
+  connected: boolean;
+}
+
+export function getFood99Status() {
+  return apiRequest<Food99Status>("/api/opendelivery/status");
+}
+
+export function connectFood99() {
+  return apiRequest<boolean>("/api/opendelivery/connect", { method: "POST" });
+}
+
+export function disconnectFood99() {
+  return apiRequest<boolean>("/api/opendelivery/disconnect", { method: "POST" });
+}
+
+export type CancellationDenyCode = "DISH_ALREADY_DONE" | "OUT_FOR_DELIVERY";
+
+export function respondOrderCancellation(
+  orderId: string,
+  accept: boolean,
+  denyReason?: string,
+  denyCode?: CancellationDenyCode,
+) {
+  return apiRequest<boolean>(`/api/opendelivery/orders/${orderId}/cancellation`, {
+    method: "POST",
+    body: JSON.stringify({ accept, denyReason, denyCode }),
   });
 }
 
